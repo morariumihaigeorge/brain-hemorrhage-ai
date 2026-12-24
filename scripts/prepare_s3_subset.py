@@ -99,9 +99,9 @@ def main() -> None:
             s_meta = meta[meta["series_uid"] == srow["series_uid"]].sort_values("z_pos")
             vol = load_dicom_files(s_meta["path"].tolist())
             res = detector.predict_volume(vol, return_segmentation=False)
-            slice_y = s_meta[list(CLASS_NAMES)].to_numpy(dtype=np.float32)
-            if len(slice_y) != len(res.pooled_features):
-                slice_y = slice_y[: len(res.pooled_features)]
+            sorted_uids = vol.metadata.get("sorted_sop_uids", [])
+            label_lookup = s_meta.set_index("sop_instance_uid")[list(CLASS_NAMES)]
+            slice_y = label_lookup.loc[sorted_uids].to_numpy(dtype=np.float32)
             series_y = slice_y.max(axis=0)
             np.savez_compressed(
                 feat_dir / f"{srow['split']}_{srow['series_uid']}.npz",

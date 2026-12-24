@@ -27,7 +27,11 @@ from safetensors.torch import load_file, save_file
 from torch.utils.data import DataLoader, Dataset
 
 from ich_ai import CLASS_NAMES
-from ich_ai.evaluation.metrics import evaluate_multilabel_classification
+from ich_ai.evaluation.metrics import (
+    evaluate_multilabel_classification,
+    plot_roc_and_pr_curves,
+    plot_training_curves,
+)
 from ich_ai.models.stage1_detector import (
     DEFAULT_BASE_REPO,
     MAX_SEQUENCE_LENGTH,
@@ -312,6 +316,20 @@ def finetune_sequence_head(
             n_bootstrap=200 if len(test_npz) >= 20 else 0,
         )
 
+    curves_path = plot_training_curves(
+        history, out_dir / "training_curves.png", title="Stage-1 BiGRU Fine-Tuning"
+    )
+    roc_pr_path = None
+    if test_npz:
+        roc_pr_path = str(
+            plot_roc_and_pr_curves(
+                test_targets,
+                test_cal_probs,
+                out_dir / "test_roc_pr.png",
+                title_prefix="Stage-1 Held-Out Test",
+            )
+        )
+
     result = {
         "config": asdict(cfg),
         "n_train": len(train_npz),
@@ -319,6 +337,8 @@ def finetune_sequence_head(
         "n_test": len(test_npz) if test_npz else 0,
         "checkpoint": str(best_ckpt),
         "calibration_path": str(cal_path),
+        "training_curves_plot": str(curves_path),
+        "test_roc_pr_plot": roc_pr_path,
         "calibration_report": cal_report,
         "val_metrics": val_summary,
         "test_metrics": test_summary,

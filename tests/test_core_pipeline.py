@@ -266,3 +266,21 @@ def test_segmentation_and_classification_metrics():
     assert cm["per_class"]["any"]["roc_auc"] == pytest.approx(1.0)
     sm = evaluate_severity_predictions([0, 1, 2, 1], [0, 1, 2, 2], vol_true_ml=[2, 15, 40, 18], vol_pred_ml=[3, 14, 38, 22])
     assert sm["quadratic_weighted_kappa"] > 0.7
+
+
+def test_training_curves_and_external_manifest_validation(tmp_path: Path):
+    from ich_ai.evaluation.external_eval import run_external_evaluation
+    from ich_ai.evaluation.metrics import plot_training_curves
+
+    hist = [
+        {"epoch": 1, "train_loss": 0.42, "val_loss": 0.39, "val_macro_roc_auc": 0.88},
+        {"epoch": 2, "train_loss": 0.31, "val_loss": 0.33, "val_macro_roc_auc": 0.92},
+    ]
+    out_png = plot_training_curves(hist, tmp_path / "curves.png")
+    assert out_png.exists() and out_png.stat().st_size > 1000
+
+    bad_csv = tmp_path / "bad_manifest.csv"
+    pd.DataFrame([{"scan_path": "a.nii.gz"}]).to_csv(bad_csv, index=False)
+    with pytest.raises(ValueError, match="missing required columns"):
+        run_external_evaluation(bad_csv, tmp_path / "ext_out")
+

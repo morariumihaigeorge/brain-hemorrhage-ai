@@ -367,6 +367,7 @@ def load_dicom_files(file_paths: Sequence[str | Path]) -> CTVolume:
             "modality": sorted(modalities),
             "num_slices": len(series_items),
             "skipped_files": skipped,
+            "sorted_sop_uids": [it[1]["sop_uid"] for it in series_items],
             "shape_dhw": list(volume_hu.shape),
             "spacing_mm_zyx": [round(dz, 3), round(dy, 3), round(dx, 3)],
             "hu_min": float(np.min(volume_hu)),

@@ -268,9 +268,12 @@ def run_analysis(files, enable_segmentation: bool, window_mode: str, overlay_cha
     )
     report_dict = res.to_report_dict()
 
-    # Save downloadable JSON report to a temporary file.
-    tmp_json = Path(tempfile.gettempdir()) / f"ich_report_{os.getpid()}.json"
-    tmp_json.write_text(json.dumps(report_dict, indent=2), encoding="utf-8")
+    # Save downloadable JSON report to a unique temporary file (safe for concurrent users).
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".json", prefix="ich_report_", delete=False, encoding="utf-8"
+    ) as tmp_f:
+        json.dump(report_dict, tmp_f, indent=2)
+        tmp_json_path = tmp_f.name
 
     slider_update = gr.Slider(
         minimum=0,
@@ -280,7 +283,7 @@ def run_analysis(files, enable_segmentation: bool, window_mode: str, overlay_cha
         interactive=res.volume.num_slices > 1,
         label=f"Axial CT Slice (0 – {res.volume.num_slices - 1}; peak suspicious slice = {peak_idx})",
     )
-    return res, summary_html, slider_update, orig_img, ov_img, fig, report_dict, str(tmp_json)
+    return res, summary_html, slider_update, orig_img, ov_img, fig, report_dict, tmp_json_path
 
 
 def update_viewer(state, slice_idx, window_mode, overlay_channel, overlay_threshold):

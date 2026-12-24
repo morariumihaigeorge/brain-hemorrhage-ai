@@ -314,3 +314,47 @@ def plot_slice_timeline(
     ax.legend(loc="upper right", ncol=3, fontsize=7.5, framealpha=0.9)
     fig.tight_layout()
     return fig
+
+
+def plot_training_curves(
+    history: list[dict],
+    save_path: str | Path,
+    *,
+    title: str = "Training & Validation Performance",
+) -> Path:
+    """Save loss and validation Macro ROC-AUC curves from a fine-tuning history list."""
+    save_path = Path(save_path)
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    epochs = [h["epoch"] for h in history]
+    tr_loss = [h["train_loss"] for h in history]
+    val_loss = [h["val_loss"] for h in history]
+    val_auc = [h.get("val_macro_roc_auc") for h in history]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.2), dpi=140)
+    ax1.plot(epochs, tr_loss, marker="o", ms=3, lw=2, label="Train loss")
+    ax1.plot(epochs, val_loss, marker="s", ms=3, lw=2, label="Val loss")
+    ax1.set(xlabel="Epoch", ylabel="Weighted BCE Loss", title=f"{title} — Loss")
+    ax1.grid(alpha=0.25)
+    ax1.legend()
+
+    valid_pairs = [(e, a) for e, a in zip(epochs, val_auc) if a is not None]
+    if valid_pairs:
+        ax2.plot(
+            [p[0] for p in valid_pairs],
+            [p[1] for p in valid_pairs],
+            marker="o",
+            ms=4,
+            lw=2,
+            color="#16a34a",
+            label="Val Macro ROC-AUC",
+        )
+        ax2.set_ylim(0.45, 1.02)
+    ax2.set(xlabel="Epoch", ylabel="Macro ROC-AUC", title=f"{title} — Validation AUC")
+    ax2.grid(alpha=0.25)
+    ax2.legend()
+
+    fig.tight_layout()
+    fig.savefig(save_path)
+    plt.close(fig)
+    return save_path
+

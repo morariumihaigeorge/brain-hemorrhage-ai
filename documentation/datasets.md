@@ -35,22 +35,19 @@ source or not yet checkable (needs login) — to be confirmed in Phase 1 · ❓ 
   Contributing institutions: "three" (MIRA page) vs "four" (AWS registry) — ⚠️ to reconcile from the paper.
 - **Labels:** image-level (per slice), multi-label: `any`, `epidural`, `intraparenchymal`,
   `intraventricular`, `subarachnoid`, `subdural`. Labelled by 60+ volunteer radiologists (RSNA + ASNR) ✅.
-- **Files on Kaggle:** `stage_2_train/` (DICOM), `stage_2_test/` (DICOM), `stage_2_train.csv`,
-  `stage_2_sample_submission.csv` ✅. Test-set labels are not provided on Kaggle ⚠️ → we use
-  only `stage_2_train` and split it ourselves.
-- **Image count in stage_2_train:** ≈752,803 ⚠️ (commonly reported; we will count rows in `stage_2_train.csv`).
-- **Total size:** ≈180 GB ⚠️ (as you reported; we'll confirm with `kaggle competitions files`).
+- **Files on RSNA MIRA S3 (`rsna-ihd-dataset.zip`):** exact size **194.67 GB (181.3 GiB)**, **874,037 entries** ✅ (`stage_2_train/`: **752,803** DICOMs, `stage_2_test/`: **121,232** DICOMs, `stage_2_train.csv`: 119.7 MB, `stage_2_sample_submission.csv`) — verified via 124.7 MB ZIP64 Central Directory index without downloading the 194.67 GB file.
+- **Exact `stage_2_train.csv` slice-level label distribution (verified 2026-12-24):**
+  - Unique labeled slices: **752,803**
+  - Positive (`any`): **107,933** (14.34%) · Negative: **644,870** (85.66%)
+  - Multi-subtype slices (≥ 2 simultaneous subtypes): **32,074** (29.7% of positive slices)
+  - Subdural (SDH): **47,166** (6.27%) · Intraparenchymal (IPH): **36,118** (4.80%) · Subarachnoid (SAH): **35,675** (4.74%) · Intraventricular (IVH): **26,205** (3.48%) · Epidural (EDH): **3,145** (0.42%)
 - **Patient/study IDs:** inside DICOM headers (`PatientID`, `StudyInstanceUID`,
-  `SeriesInstanceUID`) — must be extracted to make patient-level splits.
+  `SeriesInstanceUID`) — extracted by `ich_ai.data.splits` for strict patient-level splits.
 - **Licence:** non-commercial research and education only; no attempt to re-identify; cite
-  Flanders et al. 2020 ✅. The two RSNA licence texts we found disagree on redistribution
-  (one says "may not share or redistribute", the other says "if you share… cite") → we take
-  the **strict reading: never redistribute images or image-derived caches publicly**.
-- **Colab/Kaggle access (verified):**
-  - **Kaggle Notebooks:** competition data can be attached directly as an input; nothing is downloaded.
-  - **Kaggle CLI:** `kaggle competitions download <comp> -f <path/inside/competition>` downloads a
-    **single file** ✅ (Kaggle CLI docs). This allows *selective* download of a subset into Colab.
-  - **Streaming:** not supported by Kaggle; files must be fetched individually or read inside Kaggle.
+  Flanders et al. 2020 ✅. Never redistribute raw images or public image caches.
+- **Zero-181-GB-Download Cloud Access (verified live!):**
+  - **S3 HTTP Range Selective Extraction (`ich_ai.data.s3_remote_zip.RemoteS3Zip`):** Verified live on the RSNA MIRA presigned S3 URL (`Accept-Ranges: bytes`). Reads only the 124.7 MB ZIP64 index (~18 seconds) and extracts individual CSVs and DICOMs directly into Colab without downloading the 194.67 GB archive!
+  - **Kaggle Notebooks / CLI:** Also supports direct attachment inside Kaggle or single-file `-f` downloads.
 - **Use in this project:** primary training/validation/internal-test data for classification.
 - **Citation:** Flanders AE, et al. *Construction of a Machine Learning Dataset through
   Collaboration: The RSNA 2019 Brain CT Hemorrhage Challenge.* Radiology: Artificial

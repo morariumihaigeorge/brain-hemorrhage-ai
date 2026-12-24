@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+title: "Brain Hemorrhage AI: Intracranial Hemorrhage Detection, Subtype Classification, and Radiological Severity Assessment on Head CT"
+message: "If you use this software in research or teaching, please cite it alongside the underlying RSNA 2019 dataset and base pretrained model."
+type: software
+version: "0.2.0"
+date-released: "2026-12-24"
+license: MIT
+authors:
+  - family-names: "Morariu"
+    given-names: "Mihai-George"
+keywords:
+  - intracranial hemorrhage
+  - computed tomography
+  - medical imaging
+  - deep learning
+  - pytorch
+  - severity classification
+references:
+  - type: article
+    title: "Construction of a Machine Learning Dataset through Collaboration: The RSNA 2019 Brain CT Hemorrhage Challenge"
+    authors:
+      - family-names: "Flanders"
+        given-names: "Adam E."
+    journal: "Radiology: Artificial Intelligence"
+    year: 2020
+    doi: "10.1148/ryai.2020190211"
+  - type: software
+    title: "CT Head Hemorrhage Detection (ianpan/ct-head-hemorrhage-detection)"
+    authors:
+      - family-names: "Pan"
+        given-names: "Ian"
+    url: "https://huggingface.co/ianpan/ct-head-hemorrhage-detection"

@@ -1,0 +1,31 @@
+# Stage-2 Radiological Severity Classification Configuration
+
+experiment:
+  name: stage2_radiological_severity_v1
+  seed: 42
+
+thresholds_clinical:
+  # Aligned with Hemphill et al. (Stroke 2001) ICH Score 30 mL mortality cutoff
+  mild_max_ml: 10.0
+  severe_min_ml: 30.0
+  mask_prob_threshold: 0.35
+  slice_prob_threshold: 0.50
+
+datasets:
+  volumetric_masks:
+    - rsna_mira_dataset_11       # 359 scans: ICH / IVH / PHE 3D NIfTI masks (RSNA subset)
+    - physionet_ct_ich_1.3.1     # 75 scans: 3D NIfTI masks (external, Iraq)
+    - seg_cq500                  # 51 scans: 3D masks on CQ500 (external, Zenodo CC BY 4.0)
+  complications:
+    - cq500                      # 491 scans: 3-radiologist consensus Mass Effect & Midline Shift
+
+neural_head:
+  architecture: SeveritySequenceHead
+  embedding_dim: 512
+  hidden_dim: 128
+  dropout: 0.25
+  epochs: 30
+  batch_size: 16
+  lr: 3.0e-4
+  weight_decay: 1.0e-2
+  early_stopping_patience: 7

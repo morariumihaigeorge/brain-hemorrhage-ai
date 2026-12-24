@@ -1,80 +1,46 @@
-# Architecture
+# Architecture & Engineering Decisions
 
-Status: **proposal (Phase 0)**. To be updated with real measurements after each experiment.
+Updated: **2026-12-24** (Stage 1 + Stage 2 Severity system implemented & verified).
 
-## 1. Problem framing
+## 1. Why We Replaced `cs281-rsna-hemorrhage-project` With `ianpan/ct-head-hemorrhage-detection`
 
-**Multi-label, not multi-class.** One examination can contain several hemorrhage types at the same
-time. The model therefore outputs **six independent probabilities** (`any` + 5 subtypes), each
-with its own sigmoid, instead of choosing one class with softmax.
+During our Phase 0.5 audit, we inspected every file in `philippemnoel/cs281-rsna-hemorrhage-project`:
+- **No pretrained weights** exist in that repo (cannot be fine-tuned).
+- **Binary only** (`any` hemorrhage yes/no) — discards all 5 hemorrhage subtypes.
+- **Broken 2019 TensorFlow 1.x / Keras code** with hardcoded Windows paths and a preprocessing bug (applying HU windowing formulas to 8-bit 0–255 PNGs, plus truncating every scan to the middle 24 slices at 128×128).
+- **No open-source license file.**
 
-The categories you asked for are *derived* from those outputs:
+We retained the strong architectural principle (CNN per slice + Bidirectional RNN across ordered slices) and adopted **[`ianpan/ct-head-hemorrhage-detection`](https://huggingface.co/ianpan/ct-head-hemorrhage-detection)** (**MIT License**, 161 MB total, PyTorch + `timm` + `.safetensors`) as our pretrained Stage-1 base model.
 
-| Displayed category | Rule (thresholds chosen on the validation set) |
-|---|---|
-| No hemorrhage detected | `p(any) < t_any` |
-| Hemorrhage detected | `p(any) ≥ t_any` |
-| Subtype X present | `p(X) ≥ t_X` |
-| Multiple hemorrhage types | two or more subtypes above threshold |
-| **Uncertain / needs review** | any probability inside an "uncertainty band" around its threshold, or input fails quality checks |
-
-## 2. Options compared
-
-| Approach | What the model sees | Pros | Cons | Free GPU feasible? |
-|---|---|---|---|---|
-| **2D** | One slice (3 CT windows as RGB) | Simple; ImageNet pretraining works directly; labels exist per slice | Ignores neighbouring slices, which radiologists use | Yes |
-| **2.5D** | Slice + neighbours (k−1, k, k+1) | Adds 3D context at 2D cost; was used by most top RSNA 2019 solutions | Needs correct slice ordering (z-position); a few design choices | **Yes** |
-| **2.5D + sequence model** | Per-slice features → BiGRU/Transformer over the whole exam | Exam-level decision; best published RSNA results (Wang et al. 2021) | Two-stage training | Yes |
-| **3D CNN** (3D ResNet, MONAI) | The whole volume | Full context | Few pretrained weights; needs much more GPU memory; only exam-level labels for many datasets; slice thickness varies (resampling) | Marginal |
-
-### Backbones (2D/2.5D)
-
-| Backbone | Params (approx.) | Role in this project |
-|---|---|---|
-| **EfficientNet-B0** | ~5 M | **Baseline**: strong accuracy per compute, runs on CPU for the free web demo |
-| EfficientNetV2-S | ~21 M | Upgrade candidate once the pipeline is proven |
-| ResNet50 | ~25 M | Classic comparator, well understood |
-| DenseNet121 | ~8 M | Common in medical imaging literature; comparator |
-| MobileNetV3-Large | ~5 M | Lightweight comparator (continuity with your earlier work) |
-
-Parameter counts are the standard ImageNet versions; we will report the exact numbers measured by our code.
-
-### Segmentation
-
-| Model | Pros | Cons |
-|---|---|---|
-| **2D U-Net + ResNet34 encoder** (segmentation_models_pytorch) | Pretrained encoder, fast, works with few cases | No 3D context |
-| 3D U-Net (MONAI) | 3D consistency | Heavier; small datasets |
-| nnU-Net | Strongest published baseline on HemSeg (Dice ≈ 0.79, reported by the HemSeg authors) | Long training (hours–days on a T4); less educational |
-
-## 3. Recommended path
-
-1. **Baseline A (2D):** EfficientNet-B0, input = brain/subdural/bone windows of one slice.
-2. **Baseline B (2.5D):** same backbone, input = neighbouring slices. The main question for the
-   first experiment is *does 2.5D beat 2D on the same data and splits?*
-3. **Exam-level model:** freeze the best slice model, extract per-slice embeddings, train a small
-   BiGRU over the slice sequence → exam-level probabilities (this is what the app needs).
-4. **Calibration:** temperature scaling on the validation set, measured with reliability diagrams/ECE.
-5. **Segmentation:** 2D U-Net/ResNet34 on PhysioNet + MIRA, binary "blood" mask first.
-6. **Explainability:** Grad-CAM heat-maps for the classifier, clearly labelled as *not* a segmentation.
-
-## 4. Inference pipeline (shared by evaluation and the app)
+## 2. Two-Stage System Design
 
 ```mermaid
-flowchart LR
-    A["Upload: DICOM series (zip/folder) or NIfTI"] --> B["Load + sort slices by z-position"]
-    B --> C["Quality checks: modality CT, head, slice count, spacing"]
-    C --> D["Convert to Hounsfield units"]
-    D --> E["Windows: brain / subdural / bone, resize 256"]
-    E --> F["2.5D slice classifier"]
-    F --> G["Exam-level aggregator"]
-    G --> H["Thresholds + uncertainty band"]
-    E --> I["Segmentation model (optional)"]
-    H --> J["Report: probabilities, flags, model version"]
-    I --> J
+flowchart TD
+    A["Input: DICOM Series (folder / .zip / multi-.dcm) or NIfTI (.nii/.nii.gz)"] --> B["ich_ai.preprocessing.ct_io\nPhysical z-sorting, HU conversion, voxel spacing (dz, dy, dx), QA checks"]
+    B --> C["9-Channel 2.5D Slabs (512x512)\n3 adjacent slices [k-1, k, k+1] x 3 CT windows (Brain 40/80, Subdural 80/200, Bone 600/2800)"]
+    C --> D["Stage 1a: Shared MaxViT-Tiny Encoder\n-> 512-D pooled slice embeddings + multiscale feature pyramid"]
+    D --> E["Stage 1b: 2-Layer Bidirectional GRU + Class Attention\n(fine-tunable on RSNA S3 subset via scripts/finetune_stage1.py)"]
+    D --> F["Stage 1c: 5-Fold DeepLabV3+ Localization Decoders\n-> per-slice hemorrhage heatmaps (6 x 512 x 512)"]
+    E --> G["Per-Class Temperature Scaling + Operating Thresholds + Uncertainty Band\n-> DETECTED / NOT DETECTED / UNCERTAIN + 5 Subtypes + Multiple Types"]
+    G --> H{"Hemorrhage Detected?"}
+    H -- "No" --> I["Stage 2: Severity = NONE"]
+    H -- "Yes / Uncertain" --> J["Stage 2: RadiologicalSeverityAssessor\n• Physical 3D volume (mL) from mask x spacing\n• Affected slice extent & peak slice area (cm²)\n• IVH extension & multi-compartment flags\n• Optional SeveritySequenceHead (calibrated mL + Mass Effect + Midline Shift)"]
+    F --> J
+    J --> K["Final Output: MILD / MODERATE / SEVERE-CRITICAL\n+ Transparent Evidence Breakdown + Clinical Caveats + Interactive Web Viewer"]
 ```
 
-## 5. Checkpoint format (to be fixed in Phase 3)
+## 3. Stage-2 Severity Scientific Basis
 
-`model.safetensors` (weights only, no pickled code) + `config.yaml` (exact architecture and
-preprocessing) + `thresholds.json` + `model_card.md`, versioned with semantic versions (e.g. `v0.1.0`).
+- **Confidence score ≠ clinical severity.** Stage 2 never maps Stage-1 confidence directly to severity.
+- **Volumetric tiers** follow the validated clinical **Hemphill ICH Score** (*Stroke* 2001):
+  - **Mild:** `< 10 mL`, single compartment, no IVH, no mass effect / midline shift.
+  - **Moderate:** `10–30 mL`, OR intraventricular extension (IVH), OR multi-compartment bleed.
+  - **Severe / Critical:** `≥ 30 mL`, OR Mass Effect / Midline Shift detected, OR widespread involvement (≥ 50% of slices) / multi-compartment + IVH.
+- **Safety caveat:** Even small-volume **SAH** (e.g., aneurysmal rupture) or **EDH** (rapidly expanding arterial bleed) can be acutely life-threatening; the system always prints an explicit warning whenever SAH or EDH is detected regardless of volumetric tier.
+- **Trainable neural Stage-2 head (`SeveritySequenceHead`):** Takes `(D, 512)` Stage-1 embeddings + `(D, 6)` slice logits + normalized slice position + physical voxel volume and trains with masked multi-task losses on real radiologist ground truth (MIRA Dataset 11, PhysioNet CT-ICH, Seg-CQ500 volumes; CQ500 Mass Effect & Midline Shift).
+
+## 4. Checkpoint & Preservation Format
+
+- All weights saved in **`.safetensors`** (safe, zero arbitrary code execution).
+- Calibration parameters saved in human-readable **`calibration.json`** with explicit `is_calibrated: true|false` flag.
+- Containerized via **`Dockerfile`** for 5–10 year reproducibility independent of Colab.

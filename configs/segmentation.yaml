@@ -1,0 +1,36 @@
+# DRAFT configuration for the Phase 6 segmentation model.
+
+experiment:
+  name: seg_2d_unet_resnet34_v0
+  seed: 42
+
+data:
+  sources:
+    - physionet_ct_ich_1.3.1        # 75 NIfTI scans, binary hemorrhage masks (external, Iraq)
+    - rsna_mira_ich_ivh_phe          # 359 exams, labels: ICH / IVH / PHE (derived from RSNA 2019)
+  # IMPORTANT: MIRA exams come from RSNA 2019. Their RSNA patient IDs must be assigned to
+  # the SAME split as in the classification experiment to prevent leakage.
+  split_level: patient
+
+preprocessing:
+  image_size: 256
+  windows:
+    brain:    [40, 80]
+    subdural: [80, 200]
+    bone:     [600, 2800]
+
+model:
+  architecture: unet
+  encoder: resnet34
+  encoder_weights: imagenet
+  classes: 1                         # binary "hemorrhage" mask first; multi-class later
+
+training:
+  epochs: 50
+  batch_size: 16
+  optimizer: adamw
+  lr: 3.0e-4
+  loss: dice_bce
+  amp: true
+  early_stopping_patience: 8
+  monitor: val_dice

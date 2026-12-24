@@ -1,0 +1,48 @@
+# DRAFT configuration for the Phase 3 baseline classifier.
+# Nothing here is final; every value will be justified in documentation/methodology.md
+# and changed only through a new, versioned config file (never silently).
+
+experiment:
+  name: cls_2p5d_effb0_baseline_v0
+  seed: 42
+
+data:
+  source: rsna_ich_2019            # Kaggle competition: rsna-intracranial-hemorrhage-detection
+  split_level: patient             # NEVER split by slice
+  split_fractions: {train: 0.70, val: 0.15, test: 0.15}
+  subset:
+    n_studies: 1000                # Phase 1-3 pilot size; increased progressively
+    stratify_on: any               # keep hemorrhage prevalence similar across splits
+
+preprocessing:
+  image_size: 256
+  windows:                         # [center (level), width] in Hounsfield units
+    brain:    [40, 80]
+    subdural: [80, 200]
+    bone:     [600, 2800]
+  context_slices: 1                # 2.5D: use slice k-1, k, k+1 (sorted by z-position)
+
+labels:                            # multi-label targets (sigmoid outputs, not softmax)
+  - any
+  - epidural
+  - intraparenchymal
+  - intraventricular
+  - subarachnoid
+  - subdural
+
+model:
+  backbone: efficientnet_b0        # via timm, ImageNet-pretrained
+  pretrained: true
+  in_channels: 3
+
+training:
+  epochs: 15
+  batch_size: 32
+  optimizer: adamw
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  scheduler: cosine
+  loss: weighted_bce               # "any" weighted x2, as in the RSNA challenge metric
+  amp: true                        # mixed precision for speed on T4 GPUs
+  early_stopping_patience: 4
+  monitor: val_auc_mean
